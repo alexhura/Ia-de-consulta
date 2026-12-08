@@ -1514,6 +1514,8 @@ function moveTaskTo(id, stage) {
         .then(() => {
             if (stage === 'en_revision') {
                 triggerRevisionCelebration(id);
+            } else if (stage === 'finalizado_sin_errores' && window.ChristmasSkin && window.ChristmasSkin.isActive()) {
+                window.ChristmasSkin.burstSnow(25);
             }
             loadPMProjects();
             loadMyTasks();
@@ -1533,19 +1535,24 @@ function triggerRevisionCelebration(taskId) {
     msg.textContent = '¡Estás a un paso de concluir tu tarea!';
     overlay.appendChild(msg);
 
-    // Confetti particles
-    const colors = ['#8b5cf6', '#a78bfa', '#fbbf24', '#f87171', '#10b981', '#00d4ff', '#ffffff'];
-    for (let i = 0; i < 60; i++) {
-        const p = document.createElement('div');
-        p.className = 'pm-confetti';
-        p.style.left = (50 + (Math.random() - 0.5) * 20) + '%';
-        p.style.background = colors[Math.floor(Math.random() * colors.length)];
-        p.style.width = (6 + Math.random() * 8) + 'px';
-        p.style.height = p.style.width;
-        p.style.transform = `rotate(${Math.random() * 360}deg)`;
-        p.style.animationDelay = (Math.random() * 0.3) + 's';
-        p.style.animationDuration = (2.2 + Math.random() * 0.8) + 's';
-        overlay.appendChild(p);
+    if (window.ChristmasSkin && window.ChristmasSkin.isActive()) {
+        window.ChristmasSkin.renderRevisionSnowflakes(overlay, msg);
+        window.ChristmasSkin.burstSnow(35);
+    } else {
+        // Confetti particles
+        const colors = ['#8b5cf6', '#a78bfa', '#fbbf24', '#f87171', '#10b981', '#00d4ff', '#ffffff'];
+        for (let i = 0; i < 60; i++) {
+            const p = document.createElement('div');
+            p.className = 'pm-confetti';
+            p.style.left = (50 + (Math.random() - 0.5) * 20) + '%';
+            p.style.background = colors[Math.floor(Math.random() * colors.length)];
+            p.style.width = (6 + Math.random() * 8) + 'px';
+            p.style.height = p.style.width;
+            p.style.transform = `rotate(${Math.random() * 360}deg)`;
+            p.style.animationDelay = (Math.random() * 0.3) + 's';
+            p.style.animationDuration = (2.2 + Math.random() * 0.8) + 's';
+            overlay.appendChild(p);
+        }
     }
 
     requestAnimationFrame(() => overlay.classList.add('animate'));
@@ -2682,9 +2689,61 @@ notifSoundToggle.addEventListener('change', () => {
     if (notifSoundToggle.checked) playNotifSound();
 });
 
+const christmasUserToggle = document.getElementById('christmasUserToggle');
+const christmasGlobalToggle = document.getElementById('christmasGlobalToggle');
+const christmasGlobalSettingRow = document.getElementById('christmasGlobalSettingRow');
+const christmasUserSettingRow = document.getElementById('christmasUserSettingRow');
+const christmasGlobalStatus = document.getElementById('christmasGlobalStatus');
+
+if (christmasUserToggle) {
+    christmasUserToggle.addEventListener('change', () => {
+        if (window.ChristmasSkin) {
+            window.ChristmasSkin.setUserEnabled(christmasUserToggle.checked);
+        }
+    });
+}
+
+if (christmasGlobalToggle) {
+    christmasGlobalToggle.addEventListener('change', async () => {
+        const desired = christmasGlobalToggle.checked;
+        if (christmasGlobalStatus) christmasGlobalStatus.textContent = 'Guardando...';
+        try {
+            const data = await apiRequest('/api/admin/settings/theme', {
+                method: 'PUT',
+                body: JSON.stringify({ christmas_skin: desired })
+            });
+            const saved = data && typeof data.christmas_skin === 'boolean' ? data.christmas_skin : desired;
+            if (window.ChristmasSkin) {
+                window.ChristmasSkin.setGlobalEnabled(saved);
+            }
+            if (christmasUserSettingRow) {
+                christmasUserSettingRow.classList.toggle('hidden', !saved);
+            }
+            if (christmasGlobalStatus) {
+                christmasGlobalStatus.textContent = saved ? 'Activado para todos los usuarios' : 'Desactivado globalmente';
+                setTimeout(() => { if (christmasGlobalStatus) christmasGlobalStatus.textContent = ''; }, 3000);
+            }
+        } catch (err) {
+            christmasGlobalToggle.checked = !desired;
+            if (christmasGlobalStatus) christmasGlobalStatus.textContent = err.message || 'Error al guardar';
+        }
+    });
+}
+
 function renderNotifSettings() {
     notifEnabledToggle.checked = notifSettings.enabled;
     notifSoundToggle.checked = notifSettings.sound;
+    if (window.ChristmasSkin) {
+        if (christmasUserToggle) christmasUserToggle.checked = window.ChristmasSkin.isUserEnabled();
+        if (christmasGlobalToggle) christmasGlobalToggle.checked = window.ChristmasSkin.isGlobalEnabled();
+        if (christmasUserSettingRow) {
+            christmasUserSettingRow.classList.toggle('hidden', !window.ChristmasSkin.isGlobalEnabled());
+        }
+    }
+    if (christmasGlobalSettingRow) {
+        const adminFlag = currentUser && currentUser.role === 'admin';
+        christmasGlobalSettingRow.classList.toggle('hidden', !adminFlag);
+    }
 }
 
 // ---------------- Ventana de configuración (tabs) ----------------

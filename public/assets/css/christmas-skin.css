@@ -1,0 +1,318 @@
+/* ============================================================
+   IA Consulta — Skin de Navidad / Invierno (deshabilitable)
+   Todas las reglas viven bajo body.theme-christmas o elementos
+   dedicados (#christmasSnowCanvas, #christmasLightsBar,
+   .christmas-pill-btn, .pm-revision-overlay.christmas).
+   ============================================================ */
+
+/* ---- Canvas de nieve ambiental ---- */
+#christmasSnowCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9990;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+}
+
+body.theme-christmas #christmasSnowCanvas {
+    opacity: 1;
+}
+
+/* ---- Guirnalda sutil de luces navideñas superior ---- */
+#christmasLightsBar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 16px;
+    pointer-events: none;
+    z-index: 25;
+    display: none;
+    justify-content: space-around;
+    align-items: flex-start;
+    padding: 0 28px;
+    overflow: hidden;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+body.theme-christmas #christmasLightsBar {
+    display: flex;
+}
+
+.xmas-bulb {
+    width: 5px;
+    height: 5px;
+    margin-top: 2px;
+    border-radius: 50%;
+    opacity: 0.28;
+    animation: xmasTwinkle 3.2s ease-in-out infinite;
+    animation-delay: var(--xmas-delay, 0s);
+}
+
+.xmas-bulb--gold {
+    background: #fde68a;
+    box-shadow: 0 0 8px 2px rgba(253, 230, 138, 0.45);
+}
+
+.xmas-bulb--ice {
+    background: #bae6fd;
+    box-shadow: 0 0 8px 2px rgba(186, 230, 253, 0.45);
+}
+
+.xmas-bulb--red {
+    background: #f87171;
+    box-shadow: 0 0 8px 2px rgba(248, 113, 113, 0.42);
+}
+
+.xmas-bulb--green {
+    background: #34d399;
+    box-shadow: 0 0 8px 2px rgba(52, 211, 153, 0.42);
+}
+
+@keyframes xmasTwinkle {
+    0%, 100% {
+        opacity: 0.22;
+        transform: scale(0.9);
+    }
+    50% {
+        opacity: 0.85;
+        transform: scale(1.18);
+    }
+}
+
+/* ---- Atmósfera invernal de fondo ---- */
+body.theme-christmas {
+    background: linear-gradient(135deg, #070b14 0%, #0f172a 50%, #0d1b2a 100%);
+}
+
+body.theme-christmas::before {
+    background:
+        radial-gradient(ellipse at 18% 18%, rgba(125, 211, 252, 0.1) 0%, transparent 52%),
+        radial-gradient(ellipse at 82% 82%, rgba(16, 185, 129, 0.06) 0%, transparent 48%),
+        radial-gradient(ellipse at 50% 0%, rgba(253, 230, 138, 0.04) 0%, transparent 45%);
+}
+
+/* ---- Acumulación de nieve superior y escarcha en esquinas ---- */
+body.theme-christmas .input-container,
+body.theme-christmas .chat-input-container,
+body.theme-christmas .pm-card,
+body.theme-christmas .pm-project-summary,
+body.theme-christmas .pm-column,
+body.theme-christmas .modal-content {
+    position: relative;
+}
+
+body.theme-christmas .input-container::before,
+body.theme-christmas .chat-input-container::before,
+body.theme-christmas .pm-card::before,
+body.theme-christmas .pm-project-summary::before,
+body.theme-christmas .pm-column::before,
+body.theme-christmas .modal-content::before {
+    content: '';
+    position: absolute;
+    top: -5px;
+    left: 14px;
+    right: 14px;
+    height: 8px;
+    pointer-events: none;
+    z-index: 2;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 12' preserveAspectRatio='none'%3E%3Cpath d='M0,12 C18,6 32,7 48,9 C68,11 82,4 106,6 C132,8 144,10 172,7 C198,4 218,9 246,8 C276,7 294,3 324,7 C350,10 374,6 400,12 L400,12 L0,12 Z' fill='rgba(240,249,255,0.78)'/%3E%3Cpath d='M0,12 C28,8 46,9 72,10 C100,11 124,7 154,9 C188,11 214,6 248,9 C282,12 318,7 354,9 C374,10 388,10 400,12 Z' fill='rgba(255,255,255,0.92)'/%3E%3C/svg%3E");
+    filter: drop-shadow(0 2px 4px rgba(186, 230, 253, 0.25));
+}
+
+body.theme-christmas .input-container::after,
+body.theme-christmas .chat-input-container::after,
+body.theme-christmas .pm-card::after,
+body.theme-christmas .pm-project-summary::after,
+body.theme-christmas .pm-column::after,
+body.theme-christmas .modal-content::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 1;
+    background:
+        radial-gradient(circle at 0% 100%, rgba(224, 242, 254, 0.14) 0%, transparent 24%),
+        radial-gradient(circle at 100% 100%, rgba(224, 242, 254, 0.14) 0%, transparent 24%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='60' viewBox='0 0 90 60'%3E%3Cg stroke='rgba(224,242,254,0.22)' stroke-width='0.9' fill='none'%3E%3Cpath d='M4 58 L24 44 M10 54 L8 46 M17 49 L25 51 M15 51 L22 40'/%3E%3Cpath d='M86 58 L66 44 M80 54 L82 46 M73 49 L65 51 M75 51 L68 40'/%3E%3C/g%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: left bottom, right bottom, center bottom;
+    background-size: 160px 90px, 160px 90px, 100% 60px;
+}
+
+/* Espacio superior para evitar recorte de nieve en grids/pipeline */
+body.theme-christmas .pm-grid,
+body.theme-christmas .pm-pipeline {
+    padding-top: 8px;
+}
+
+/* ---- Detalles invernales y festivos en UI ---- */
+body.theme-christmas .tt-brand {
+    background: linear-gradient(90deg, #e0f2fe 0%, #38bdf8 40%, #fde68a 65%, #e0f2fe 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+body.theme-christmas .badge {
+    background: rgba(186, 230, 253, 0.1);
+    border-color: rgba(186, 230, 253, 0.35);
+    color: #bae6fd;
+    box-shadow: 0 0 22px rgba(186, 230, 253, 0.16), inset 0 0 18px rgba(186, 230, 253, 0.06);
+}
+
+body.theme-christmas .greeting .icon {
+    color: #e0f2fe;
+    text-shadow: 0 0 22px rgba(186, 230, 253, 0.85);
+}
+
+body.theme-christmas .pm-progress-fill {
+    background: linear-gradient(90deg, #dc2626 0%, #f59e0b 35%, #10b981 70%, #38bdf8 100%);
+    background-size: 200% 100%;
+    animation: xmasProgressShimmer 5s linear infinite;
+}
+
+@keyframes xmasProgressShimmer {
+    0% { background-position: 0% center; }
+    100% { background-position: 200% center; }
+}
+
+body.theme-christmas .pm-card:hover,
+body.theme-christmas .pm-kanban-card:hover {
+    border-color: rgba(186, 230, 253, 0.45);
+    box-shadow: 0 10px 28px rgba(14, 165, 233, 0.14);
+}
+
+body.theme-christmas .pm-column-body.drop-active {
+    background: rgba(186, 230, 253, 0.12);
+    outline: 1px dashed rgba(186, 230, 253, 0.48);
+    outline-offset: -4px;
+}
+
+body.theme-christmas .pm-toast {
+    border-color: rgba(186, 230, 253, 0.48);
+    box-shadow: 0 10px 36px rgba(14, 165, 233, 0.22);
+}
+
+/* ---- Botón pill estilo "Ocultar nieve ×" en Topbar ---- */
+.christmas-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(24, 24, 34, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e4e4e7;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+
+.christmas-pill-btn:hover {
+    border-color: rgba(186, 230, 253, 0.48);
+    background: rgba(30, 41, 59, 0.9);
+    color: #f0f9ff;
+    box-shadow: 0 0 16px rgba(186, 230, 253, 0.2);
+}
+
+.christmas-pill-btn.is-off {
+    opacity: 0.72;
+    color: #a1a1aa;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.christmas-pill-btn.is-off:hover {
+    opacity: 1;
+    color: #e0f2fe;
+}
+
+.christmas-pill-btn svg {
+    flex-shrink: 0;
+}
+
+/* ---- Celebración navideña "En revisión" (copos de nieve) ---- */
+.pm-revision-overlay.christmas {
+    background: rgba(7, 15, 32, 0.58);
+}
+
+.pm-revision-overlay.christmas .pm-revision-message {
+    color: #f0f9ff;
+    text-shadow: 0 0 28px rgba(125, 211, 252, 0.85), 0 0 12px rgba(253, 224, 71, 0.45), 0 4px 20px rgba(0, 0, 0, 0.45);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    white-space: normal;
+    max-width: 90vw;
+    padding: 0 16px;
+}
+
+.pm-revision-overlay.christmas .pm-revision-snow-icon {
+    color: #bae6fd;
+    flex-shrink: 0;
+    filter: drop-shadow(0 0 10px rgba(186, 230, 253, 0.75));
+    animation: xmasMsgSnowSpin 6s linear infinite;
+}
+
+@keyframes xmasMsgSnowSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.pm-snowflake-burst {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(0);
+    animation: pmSnowflakeBurst var(--dur, 2.8s) cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+    will-change: transform, opacity;
+}
+
+.pm-revision-overlay.animate .pm-snowflake-burst {
+    opacity: 1;
+}
+
+@keyframes pmSnowflakeBurst {
+    0% {
+        transform: translate(-50%, -50%) rotate(0deg) scale(0.3);
+        opacity: 0;
+    }
+    14% {
+        transform: translate(calc(-50% + var(--tx, 0vw)), calc(-50% + var(--ty, -20vh))) rotate(calc(var(--rot, 180deg) * 0.35)) scale(1.1);
+        opacity: 1;
+    }
+    55% {
+        transform: translate(calc(-50% + var(--tx, 0vw) * 1.15), calc(-50% + var(--ty, -20vh) + 28vh)) rotate(calc(var(--rot, 180deg) * 0.75)) scale(0.95);
+        opacity: 0.92;
+    }
+    100% {
+        transform: translate(calc(-50% + var(--tx, 0vw) * 1.25), calc(-50% + var(--ty, -20vh) + 56vh)) rotate(var(--rot, 180deg)) scale(0.55);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .xmas-bulb,
+    body.theme-christmas .pm-progress-fill,
+    .pm-revision-overlay.christmas .pm-revision-snow-icon {
+        animation: none;
+    }
+}

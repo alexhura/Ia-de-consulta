@@ -14,6 +14,7 @@
     <link rel="manifest" href="/manifest.json">
     <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600&family=Inter:wght@400;500&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/css/styles.css">
+    <link rel="stylesheet" href="/assets/css/christmas-skin.css">
 </head>
 <body>
     <!-- Auth Modal -->
@@ -90,6 +91,7 @@
             <header class="topbar">
                 <span class="topbar-title" id="topbarTitle"><span class="tt-brand">iA Assistant</span><span class="tt-version">Ant 2.0</span></span>
                 <div class="topbar-actions">
+                    <button type="button" class="christmas-pill-btn hidden" id="christmasToggleBtn" title="Ocultar o activar skin de Navidad"></button>
                     <div class="bell-wrap hidden" id="bellWrap">
                         <button class="bell-btn" id="bellBtn" title="Notificaciones">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -404,6 +406,31 @@
                                     </div>
                                     <label class="switch">
                                         <input type="checkbox" id="notifSoundToggle" checked>
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="admin-card" style="margin-top:16px;">
+                                <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px;"><line x1="2" y1="12" x2="22" y2="12"></line><line x1="12" y1="2" x2="12" y2="22"></line><path d="m20 16-4-4 4-4"></path><path d="m4 8 4 4-4 4"></path><path d="m16 4-4 4-4-4"></path><path d="m8 20 4-4 4 4"></path></svg> Apariencia</h3>
+                                <div class="setting-row" id="christmasUserSettingRow">
+                                    <div>
+                                        <p class="setting-label">Skin de Navidad</p>
+                                        <p class="setting-desc">Muestra nieve y animaciones navideñas en tu pantalla</p>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="christmasUserToggle" checked>
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="setting-row admin-only hidden" id="christmasGlobalSettingRow">
+                                    <div>
+                                        <p class="setting-label">Skin de Navidad (Global)</p>
+                                        <p class="setting-desc">Activa o desactiva el skin navideño para todos los usuarios</p>
+                                        <span id="christmasGlobalStatus" class="admin-msg" style="display:block;margin-top:4px;"></span>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="christmasGlobalToggle" checked>
                                         <span class="slider"></span>
                                     </label>
                                 </div>
@@ -881,6 +908,7 @@
     <!-- Toasts de notificaciones -->
     <div id="toastContainer" class="toast-container"></div>
 
+    <script src="/assets/js/christmas-skin.js"></script>
     <script src="/assets/js/chat.js"></script>
 </body>
 </html>

@@ -823,6 +823,28 @@ app.delete('/api/pm/projects/:id', authMiddleware, requireRole('admin'), async (
   }
 });
 
+// Tema estacional público (para login y cualquier rol)
+app.get('/api/settings/theme', async (req, res) => {
+  try {
+    const settings = await pmService.getSettings();
+    res.json({ success: true, christmas_skin: settings.christmas_skin !== false });
+  } catch (error) {
+    res.json({ success: true, christmas_skin: true });
+  }
+});
+
+// Toggle global del skin navideño (solo admin)
+app.put('/api/admin/settings/theme', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    const enabled = !!(req.body && req.body.christmas_skin);
+    const settings = await pmService.saveSettings({ christmas_skin: enabled });
+    res.json({ success: true, christmas_skin: settings.christmas_skin !== false });
+  } catch (error) {
+    console.error('Error saving theme settings:', error);
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
 app.get('/api/pm/settings', pmOnly, async (req, res) => {
   try {
     const settings = await pmService.getSettings();

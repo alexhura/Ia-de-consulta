@@ -569,7 +569,7 @@ export class PmService {
     return null;
   }
 
-  // Carga la configuración global de automatizaciones (emails predeterminados de Google y Facebook).
+  // Carga la configuración global de automatizaciones y tema.
   async getSettings() {
     // 1. Intentar leer desde tabla pm_settings
     try {
@@ -581,7 +581,8 @@ export class PmService {
         for (const r of data) s[r.key] = r.value;
         return {
           notif_email: s.notif_email || '',
-          notif_email_fb: s.notif_email_fb || ''
+          notif_email_fb: s.notif_email_fb || '',
+          christmas_skin: s.christmas_skin === undefined ? true : String(s.christmas_skin) !== 'false'
         };
       }
     } catch (e) {
@@ -599,7 +600,10 @@ export class PmService {
         const parsed = JSON.parse(data.description);
         return {
           notif_email: parsed.notif_email || '',
-          notif_email_fb: parsed.notif_email_fb || ''
+          notif_email_fb: parsed.notif_email_fb || '',
+          christmas_skin: parsed.christmas_skin === undefined
+            ? true
+            : (parsed.christmas_skin !== false && String(parsed.christmas_skin) !== 'false')
         };
       }
     } catch (e) {
@@ -608,15 +612,24 @@ export class PmService {
 
     return {
       notif_email: '',
-      notif_email_fb: ''
+      notif_email_fb: '',
+      christmas_skin: true
     };
   }
 
-  // Guarda la configuración global de automatizaciones (persistente en Supabase).
+  // Guarda la configuración global de automatizaciones y tema (persistente en Supabase).
   async saveSettings(settings) {
+    const current = await this.getSettings();
     const clean = {
-      notif_email: String(settings.notif_email || '').trim(),
-      notif_email_fb: String(settings.notif_email_fb || '').trim()
+      notif_email: settings.notif_email !== undefined
+        ? String(settings.notif_email || '').trim()
+        : (current.notif_email || ''),
+      notif_email_fb: settings.notif_email_fb !== undefined
+        ? String(settings.notif_email_fb || '').trim()
+        : (current.notif_email_fb || ''),
+      christmas_skin: settings.christmas_skin !== undefined
+        ? (settings.christmas_skin !== false && String(settings.christmas_skin) !== 'false')
+        : (current.christmas_skin !== false)
     };
 
     let saved = false;
@@ -625,7 +638,8 @@ export class PmService {
     try {
       const rows = [
         { key: 'notif_email', value: clean.notif_email },
-        { key: 'notif_email_fb', value: clean.notif_email_fb }
+        { key: 'notif_email_fb', value: clean.notif_email_fb },
+        { key: 'christmas_skin', value: clean.christmas_skin ? 'true' : 'false' }
       ];
       const { error } = await getSupabase()
         .from('pm_settings')
