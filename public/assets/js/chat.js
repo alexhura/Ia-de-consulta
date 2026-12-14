@@ -13,7 +13,8 @@ const ROLE_LABELS = {
     'call center': 'Call Center',
     'desarrollo': 'Desarrollo',
     'customer': 'Customer',
-    'sales': 'Sales'
+    'sales': 'Sales',
+    'billing': 'Billing'
 };
 
 // DOM Elements
@@ -1397,11 +1398,86 @@ function renderProjectDetail(p) {
     });
 
     pmWpOpenBtn.disabled = !p.url;
-    pmWpOpenBtn.onclick = () => {
+    pmWpOpenBtn.onclick = async () => {
         if (!p.url) return;
-        window.open(p.url.replace(/\/+$/, '') + '/wp-admin', '_blank', 'noopener');
+        const baseUrl = normalizeWpBaseUrl(p.url);
+        if (!baseUrl) return;
+
+        // Abrir la pestaña síncronamente dentro del clic para evitar bloqueadores de popups
+        const targetName = 'wp_admin_' + p.id + '_' + Date.now();
+        const win = window.open('', targetName);
+        if (win) {
+            try {
+                win.document.title = 'Conectando a WordPress...';
+                win.document.body.style.cssText = 'margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;font-size:15px;';
+                win.document.body.textContent = 'Conectando con el panel de WordPress...';
+            } catch (e) {}
+        }
+
+        const effectiveTarget = win ? targetName : '_blank';
+        try {
+            const data = await apiRequest(`/api/pm/projects/${p.id}/wp-sso`, { method: 'POST' });
+            if (data && data.mode === 'sso' && data.url) {
+                if (win && !win.closed) {
+                    win.location.href = data.url;
+                } else {
+                    window.open(data.url, '_blank');
+                }
+                return;
+            }
+        } catch (e) {
+            // Fallback automático a formulario POST si falla SSO
+        }
+
+        submitWpLoginForm(baseUrl, p.wp_user, p.wp_pass, effectiveTarget, win);
     };
     renderPipeline(p);
+}
+
+function normalizeWpBaseUrl(rawUrl) {
+    let base = String(rawUrl || '').trim();
+    if (!base) return '';
+    if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
+    return base.replace(/\/+$/, '').replace(/\/(wp-admin|wp-login\.php).*$/i, '');
+}
+
+function submitWpLoginForm(baseUrl, wpUser, wpPass, targetName, winRef) {
+    const user = String(wpUser || '').trim();
+    const pass = String(wpPass || '').trim();
+    const adminUrl = `${baseUrl}/wp-admin/`;
+    if (!user || !pass) {
+        if (winRef && !winRef.closed) {
+            winRef.location.href = adminUrl;
+        } else {
+            window.open(adminUrl, '_blank', 'noopener');
+        }
+        return;
+    }
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `${baseUrl}/wp-login.php`;
+    form.target = targetName || '_blank';
+    form.rel = 'noopener noreferrer';
+    form.style.display = 'none';
+
+    const fields = {
+        log: user,
+        pwd: pass,
+        'wp-submit': 'Log In',
+        redirect_to: adminUrl
+    };
+    Object.entries(fields).forEach(([name, value]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+    });
+
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
 }
 
 function pmTaskCard(t) {

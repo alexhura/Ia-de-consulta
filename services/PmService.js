@@ -678,19 +678,17 @@ export class PmService {
     return clean;
   }
 
-  // Busca información de un proyecto en base a la consulta del usuario en el chat de IA.
-  // Protege la privacidad omitiendo contraseñas, teléfonos, correos y datos sensibles.
-  async findProjectContextForChat(query) {
-    if (!query || typeof query !== 'string') return null;
+  // Busca un proyecto en PM por nombre de cliente, negocio o dominio/URL mencionada en texto libre.
+  async findProjectByQuery(query) {
+    if (!query || typeof query !== 'string') return { project: null, isProjectQuery: false, hasTokens: false };
     const raw = query.trim();
-    if (!raw) return null;
+    if (!raw) return { project: null, isProjectQuery: false, hasTokens: false };
 
     const normQuery = raw
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
 
-    // Palabras vacías comunes en consultas de proyectos
     const STOP_WORDS = new Set([
       'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas',
       'de', 'del', 'al', 'a', 'en', 'con', 'por', 'para', 'sin', 'sobre',
@@ -701,12 +699,14 @@ export class PmService {
       'one', 'page', 'onepage', 'full', 'fullweb', 'dominio', 'entrega', 'entregado', 'entregada',
       'hola', 'buenas', 'buenos', 'dias', 'tardes', 'noches', 'favor', 'dime', 'saber',
       'tiene', 'tienen', 'cuenta', 'cuentan', 'contratado', 'servicio', 'servicios',
-      'informacion', 'info', 'avance', 'estatus', 'status', 'ver', 'revisar'
+      'informacion', 'info', 'avance', 'estatus', 'status', 'ver', 'revisar',
+      'modo', 'mantenimiento', 'maintenance', 'pon', 'poner', 'activa', 'activar',
+      'desactiva', 'desactivar', 'quita', 'quitar', 'apaga', 'apagar', 'saca', 'sacar',
+      'habilita', 'habilitar', 'deshabilita', 'deshabilitar', 'enciende', 'encender'
     ]);
 
     const isProjectQuery = /(proyecto|projecto|cliente|negocio|one\s*page|full\s*web|dominio|como\s*va|c[oó]mo\s*va|estatus|status|avance|portal\s*de\s*pagos|tienda|sitio\s*web|p[aá]gina)/i.test(raw);
 
-    // Obtener proyectos (solo campos seguros)
     let projects = [];
     try {
       const { data, error } = await getSupabase()
@@ -715,13 +715,12 @@ export class PmService {
         .order('id', { ascending: false });
       if (!error && data) projects = data;
     } catch (e) {
-      console.warn('[PmService] Error obteniendo proyectos para el chat:', e.message);
-      return null;
+      console.warn('[PmService] Error obteniendo proyectos para búsqueda:', e.message);
+      return { project: null, isProjectQuery, hasTokens: false };
     }
 
-    if (!projects.length) return null;
+    if (!projects.length) return { project: null, isProjectQuery, hasTokens: false };
 
-    // Tokens de la consulta
     const queryTokens = normQuery
       .split(/[^a-z0-9]+/)
       .filter(t => t.length >= 3 && !STOP_WORDS.has(t));
@@ -732,9 +731,16 @@ export class PmService {
     for (const p of projects) {
       const normClient = (p.client || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
       const normBusiness = (p.business || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const normHost = (p.url || '')
+        .toLowerCase()
+        .replace(/^https?:\/\//i, '')
+        .replace(/^www\./i, '')
+        .split('/')[0]
+        .trim();
       let score = 0;
 
-      // Coincidencia exacta de frase completa
+      // Coincidencia exacta de frase o dominio completo
+      if (normHost && normQuery.includes(normHost)) score += 20;
       if (normClient && normQuery.includes(normClient)) score += 14;
       if (normBusiness && normQuery.includes(normBusiness)) score += 14;
 
@@ -758,9 +764,21 @@ export class PmService {
       }
     }
 
+    return {
+      project: bestScore >= 3 ? bestProject : null,
+      isProjectQuery,
+      hasTokens: queryTokens.length > 0
+    };
+  }
+
+  // Busca información de un proyecto en base a la consulta del usuario en el chat de IA.
+  // Protege la privacidad omitiendo contraseñas, teléfonos, correos y datos sensibles.
+  async findProjectContextForChat(query) {
+    const { project: bestProject, isProjectQuery, hasTokens } = await this.findProjectByQuery(query);
+
     // Si la consulta pregunta explícitamente por un proyecto/cliente pero no hubo coincidencia:
-    if (bestScore < 3) {
-      if (isProjectQuery && queryTokens.length > 0) {
+    if (!bestProject) {
+      if (isProjectQuery && hasTokens) {
         return `[BÚSQUEDA DE PROYECTOS]:\nEl usuario preguntó por un proyecto o cliente, pero NO se encontró ningún proyecto registrado en el sistema que coincida con esa búsqueda.\nInstrucción: Informa brevemente que no se encontró ningún proyecto registrado para ese cliente o negocio.`;
       }
       return null;

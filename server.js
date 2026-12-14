@@ -14,6 +14,7 @@ import notificationRoutes from './routes/notifications.js';
 import { PmService, PM_STATUSES, PM_PRIORITIES } from './services/PmService.js';
 import { emailService } from './services/EmailService.js';
 import { notificationService } from './services/NotificationService.js';
+import { wpBridgeService } from './services/WpBridgeService.js';
 
 const app = express();
 export { app };
@@ -64,6 +65,92 @@ app.use('/api/auth', authRoutes);
 // Notifications routes
 app.use('/api/notifications', notificationRoutes);
 
+const MAINTENANCE_ALLOWED_ROLES = ['admin', 'desarrollo', 'billing'];
+
+// Detecta solicitudes en lenguaje natural para activar/desactivar/consultar modo mantenimiento en WordPress.
+// Evita interceptar consultas sobre planes, precios o tiempos de mantenimiento.
+function parseMaintenanceCommand(message) {
+  if (!message || typeof message !== 'string') return null;
+  const raw = message.trim();
+  const norm = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  if (/(plan(es)?|precio|costo|cuesta|cobro|ofrecen|paquete|mensual|preventivo|correctivo|cuanto\s+tarda)/i.test(norm)) {
+    return null;
+  }
+
+  const explicitMode = /(modo\s+mantenimiento|maintenance\s*mode|\bmaintenance\b)/i.test(norm);
+  const actionWithMaint = /\bmantenimiento\b/i.test(norm) &&
+    /\b(pon|poner|ponlo|ponle|activa|activar|activalo|desactiva|desactivar|desactivalo|quita|quitar|quitalo|apaga|apagar|apagalo|habilita|habilitar|deshabilita|deshabilitar|saca|sacar|sacalo|enciende|encender|reactiva|reactivar|coloca|colocar|mete|meter|pausa|pausar|suspende|suspender|estado|status|esta\s+en|tiene|revisa|revisar|verifica|verificar)\b/i.test(norm);
+
+  if (!explicitMode && !actionWithMaint) {
+    return null;
+  }
+
+  let action = 'status';
+  if (/\b(quita|quitar|quitalo|desactiva|desactivar|desactivalo|apaga|apagar|apagalo|deshabilita|deshabilitar|saca|sacar|sacalo|reactiva|reactivar|en\s+linea|online|salir\s+de)\b/i.test(norm)) {
+    action = 'off';
+  } else if (/\b(pon|poner|ponlo|ponle|activa|activar|activalo|enciende|encender|habilita|habilitar|coloca|colocar|mete|meter|pausa|pausar|suspende|suspender)\b/i.test(norm)) {
+    action = 'on';
+  } else if (/\b(estado|status|esta\s+en|revisa|revisar|verifica|verificar|como\s+esta)\b/i.test(norm)) {
+    action = 'status';
+  } else {
+    return null;
+  }
+
+  return { action };
+}
+
+async function handleChatMaintenanceCommand(message, user) {
+  const parsed = parseMaintenanceCommand(message);
+  if (!parsed) return null;
+
+  if (!user || !MAINTENANCE_ALLOWED_ROLES.includes(user.role)) {
+    return '🔒 Solo usuarios con rol Admin, Desarrollo o Billing tienen permiso para gestionar el modo mantenimiento de los sitios.';
+  }
+
+  const explicitUrl = extractUrl(message);
+  const match = await pmService.findProjectByQuery(message);
+  const project = match ? match.project : null;
+
+  const targetUrl = explicitUrl || (project && project.url ? project.url : '');
+  const label = project
+    ? `**${project.business || project.client}**${project.business && project.client ? ` (${project.client})` : ''}`
+    : (targetUrl || 'el sitio');
+
+  if (!targetUrl) {
+    if (project) {
+      return `⚠️ Encontré el proyecto de ${label}, pero todavía no tiene una URL de sitio web configurada en el Project Manager.`;
+    }
+    return '🔍 Para gestionar el modo mantenimiento necesito el **nombre del cliente/negocio** (registrado en Project Manager) o la **URL del sitio web**.';
+  }
+
+  if (parsed.action === 'status') {
+    const st = await wpBridgeService.checkStatus(targetUrl, 6000);
+    if (!st.available) {
+      if (st.reason === 'not_configured') {
+        return '⚙️ Falta configurar la clave `WP_BRIDGE_SECRET` en el servidor para conectar con WordPress.';
+      }
+      if (st.reason === 'invalid_secret') {
+        return `⚠️ El sitio ${label} (${targetUrl}) rechazó la firma. Verifica que ` + '`ADL_BRIDGE_SECRET`' + ` coincida con el servidor.`;
+      }
+      return `⚠️ No se pudo consultar ${label} (${targetUrl}). Verifica que el plugin **ADL Bridge** esté instalado y activo en ese WordPress.`;
+    }
+    return st.maintenance
+      ? `🛠️ El sitio de ${label} (${st.site}) está **en Modo Mantenimiento** (HTTP 503).`
+      : `🟢 El sitio de ${label} (${st.site}) está **en línea** (modo mantenimiento desactivado).`;
+  }
+
+  const enable = parsed.action === 'on';
+  const result = await wpBridgeService.setMaintenance(targetUrl, enable);
+  if (!result.ok) {
+    return `⚠️ ${result.error || 'No se pudo actualizar el modo mantenimiento.'}`;
+  }
+
+  return enable
+    ? `🛠️ Listo: ${label} (${result.site}) quedó en **Modo Mantenimiento** (los visitantes ven el aviso 503; los admins logueados siguen entrando normal).`
+    : `✅ Listo: Se desactivó el modo mantenimiento en ${label} (${result.site}). El sitio ya vuelve a estar en línea.`;
+}
+
 // Chat endpoint (protected)
 app.post('/api/chat', authMiddleware, async (req, res) => {
   try {
@@ -81,6 +168,19 @@ app.post('/api/chat', authMiddleware, async (req, res) => {
         success: false, 
         error: 'Mensaje demasiado largo (máx 3000 caracteres)' 
       });
+    }
+
+    // Comando directo de Modo Mantenimiento en WordPress (Admin, Desarrollo, Billing)
+    if (!image && (!Array.isArray(images) || images.length === 0)) {
+      const maintReply = await handleChatMaintenanceCommand(message, req.user);
+      if (maintReply) {
+        return res.json({
+          success: true,
+          response: maintReply,
+          timestamp: new Date().toISOString(),
+          contextUsed: false
+        });
+      }
     }
 
     // Imágenes opcionales: data URLs de imagen. Soporta un array o una sola
@@ -841,6 +941,50 @@ app.put('/api/admin/settings/theme', authMiddleware, requireRole('admin'), async
     res.json({ success: true, christmas_skin: settings.christmas_skin !== false });
   } catch (error) {
     console.error('Error saving theme settings:', error);
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+// Acceso SSO 1 clic a wp-admin (usa plugin ADL Bridge si está instalado, o fallback a formulario POST)
+app.post('/api/pm/projects/:id/wp-sso', pmOnly, async (req, res) => {
+  try {
+    const project = await pmService.getProject(req.params.id);
+    if (!project || !project.url) {
+      return res.json({ success: true, mode: 'form_fallback' });
+    }
+    if (wpBridgeService.isConfigured()) {
+      const status = await wpBridgeService.checkStatus(project.url, 3500);
+      if (status.available) {
+        const url = wpBridgeService.buildSsoUrl(project.url, project.wp_user || '');
+        return res.json({ success: true, mode: 'sso', url });
+      }
+    }
+    res.json({ success: true, mode: 'form_fallback' });
+  } catch (error) {
+    res.json({ success: true, mode: 'form_fallback' });
+  }
+});
+
+// Control directo de Modo Mantenimiento en WordPress (Admin, Desarrollo, Billing)
+app.post('/api/wp/maintenance', authMiddleware, requireRole(...MAINTENANCE_ALLOWED_ROLES), async (req, res) => {
+  try {
+    const body = req.body || {};
+    let targetUrl = body.url ? String(body.url).trim() : '';
+    if (!targetUrl && body.projectId) {
+      const project = await pmService.getProject(body.projectId);
+      targetUrl = (project && project.url) || '';
+    }
+    if (!targetUrl) {
+      return res.status(400).json({ success: false, error: 'URL o projectId con URL requerida' });
+    }
+    if (body.action === 'status') {
+      const st = await wpBridgeService.checkStatus(targetUrl, 6000);
+      return res.json({ success: true, ...st });
+    }
+    const result = await wpBridgeService.setMaintenance(targetUrl, !!body.enabled, body.reason || '');
+    res.status(result.ok ? 200 : 400).json({ success: result.ok, ...result });
+  } catch (error) {
+    console.error('Error en /api/wp/maintenance:', error);
     res.status(400).json({ success: false, error: error.message });
   }
 });

@@ -46,7 +46,7 @@ async function notifyLoginAttemptBlocked(user) {
 }
 
 // Roles permitidos en el sistema
-export const VALID_ROLES = ['admin', 'call center', 'desarrollo', 'customer', 'sales'];
+export const VALID_ROLES = ['admin', 'call center', 'desarrollo', 'customer', 'sales', 'billing'];
 
 export function normalizeRole(role) {
   if (typeof role !== 'string') return null;
