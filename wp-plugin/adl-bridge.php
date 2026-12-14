@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ADL Bridge (SSO & Maintenance)
  * Description: Conecta WordPress con IA Consulta para acceso 1 clic a wp-admin (SSO firmado) y control remoto de Modo Mantenimiento HTTP 503.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Author: ADL / Ing. Alejandro Huerta
  */
 
@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('ADL_BRIDGE_VERSION', '1.0.0');
+define('ADL_BRIDGE_VERSION', '1.1.0');
 define('ADL_BRIDGE_OPT_MAINTENANCE', 'adl_bridge_maintenance');
 if (!defined('ADL_BRIDGE_SECRET')) {
     define('ADL_BRIDGE_SECRET', 'REPLACE_WITH_WP_BRIDGE_SECRET');
@@ -109,6 +109,15 @@ function adl_bridge_purge_caches() {
     }
 
     do_action('litespeed_purge_all');
+    if (class_exists('\Elementor\Plugin')) {
+        try {
+            $el = \Elementor\Plugin::$instance;
+            if ($el && isset($el->files_manager) && method_exists($el->files_manager, 'clear_cache')) {
+                $el->files_manager->clear_cache();
+            }
+        } catch (Throwable $e) {
+        }
+    }
     if (function_exists('rocket_clean_domain')) {
         rocket_clean_domain();
     }
@@ -118,6 +127,22 @@ function adl_bridge_purge_caches() {
     if (function_exists('w3tc_flush_all')) {
         w3tc_flush_all();
     }
+}
+
+/**
+ * Lee el estado actual del Modo Mantenimiento nativo de Elementor / Elementor Pro.
+ */
+function adl_bridge_get_elementor_state() {
+    $mode   = (string) get_option('elementor_maintenance_mode_mode', '');
+    $tpl_id = (int) get_option('elementor_maintenance_mode_template_id', 0);
+    $active = in_array($mode, ['maintenance', 'coming_soon'], true);
+    $has_tpl = ($tpl_id > 0 && get_post_status($tpl_id) === 'publish');
+    return [
+        'active'       => $active,
+        'mode'         => $mode,
+        'template_id'  => $tpl_id,
+        'has_template' => $has_tpl,
+    ];
 }
 
 /**
@@ -178,11 +203,17 @@ function adl_bridge_dispatch($action, $params = []) {
             nocache_headers();
             wp_send_json(['ok' => false, 'error' => 'invalid_signature']);
         }
-        $opt = get_option(ADL_BRIDGE_OPT_MAINTENANCE, ['enabled' => false, 'reason' => '']);
+        $opt       = get_option(ADL_BRIDGE_OPT_MAINTENANCE, ['enabled' => false, 'reason' => '']);
+        $bridge_on = !empty($opt['enabled']);
+        $el        = adl_bridge_get_elementor_state();
+        $is_maint  = ($bridge_on || $el['active']);
+        $source    = $el['active'] ? ('elementor_' . $el['mode']) : ($bridge_on ? 'adl_bridge' : 'none');
+
         nocache_headers();
         wp_send_json([
             'ok'          => true,
-            'maintenance' => !empty($opt['enabled']),
+            'maintenance' => $is_maint,
+            'source'      => $source,
             'reason'      => isset($opt['reason']) ? (string) $opt['reason'] : '',
             'version'     => ADL_BRIDGE_VERSION,
             'site'        => home_url(),
@@ -203,18 +234,59 @@ function adl_bridge_dispatch($action, $params = []) {
             wp_send_json(['ok' => false, 'error' => 'invalid_signature']);
         }
 
-        $state = [
-            'enabled'    => $enabled,
-            'reason'     => $reason,
-            'updated_at' => gmdate('c'),
-        ];
-        update_option(ADL_BRIDGE_OPT_MAINTENANCE, $state, true);
+        $prev_opt = get_option(ADL_BRIDGE_OPT_MAINTENANCE, []);
+        if (!is_array($prev_opt)) {
+            $prev_opt = [];
+        }
+        $el = adl_bridge_get_elementor_state();
+        $source = 'none';
+
+        if (!$enabled) {
+            // Desactivar tanto Elementor Maintenance/Coming Soon como ADL Bridge
+            if ($el['active']) {
+                $prev_opt['prev_elementor_mode'] = $el['mode'];
+                update_option('elementor_maintenance_mode_mode', '');
+            }
+            $state = array_merge($prev_opt, [
+                'enabled'    => false,
+                'reason'     => $reason,
+                'updated_at' => gmdate('c'),
+            ]);
+            update_option(ADL_BRIDGE_OPT_MAINTENANCE, $state, true);
+        } else {
+            // Activar: si Elementor está activo y tiene plantilla publicada, usar Elementor Maintenance Mode (503)
+            $has_elementor = defined('ELEMENTOR_VERSION') || class_exists('\Elementor\Plugin');
+            if ($has_elementor && $el['has_template']) {
+                update_option('elementor_maintenance_mode_mode', 'maintenance');
+                if (get_option('elementor_maintenance_mode_exclude_mode', '') === '') {
+                    update_option('elementor_maintenance_mode_exclude_mode', 'logged_in');
+                }
+                $state = array_merge($prev_opt, [
+                    'enabled'    => false,
+                    'reason'     => $reason,
+                    'updated_at' => gmdate('c'),
+                ]);
+                update_option(ADL_BRIDGE_OPT_MAINTENANCE, $state, true);
+                $source = 'elementor_maintenance';
+            } else {
+                $state = array_merge($prev_opt, [
+                    'enabled'    => true,
+                    'reason'     => $reason,
+                    'updated_at' => gmdate('c'),
+                ]);
+                update_option(ADL_BRIDGE_OPT_MAINTENANCE, $state, true);
+                $source = 'adl_bridge';
+            }
+        }
+
         adl_bridge_purge_caches();
 
         nocache_headers();
         wp_send_json([
             'ok'          => true,
             'maintenance' => $enabled,
+            'source'      => $source,
+            'version'     => ADL_BRIDGE_VERSION,
             'reason'      => $reason,
             'site'        => home_url(),
         ]);
