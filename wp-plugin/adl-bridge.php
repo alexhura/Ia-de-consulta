@@ -49,9 +49,66 @@ function adl_bridge_purge_caches() {
     if (function_exists('wp_cache_flush')) {
         wp_cache_flush();
     }
-    do_action('litespeed_purge_all');
+
+    // Breeze local cache & Cloudways Varnish
+    if (class_exists('Breeze_PurgeCache') && method_exists('Breeze_PurgeCache', 'breeze_cache_flush')) {
+        try {
+            Breeze_PurgeCache::breeze_cache_flush();
+        } catch (Throwable $e) {
+        }
+    }
+    if (class_exists('Breeze_Admin')) {
+        try {
+            $breeze_admin = new Breeze_Admin();
+            if (method_exists($breeze_admin, 'breeze_clear_all_cache')) {
+                $breeze_admin->breeze_clear_all_cache();
+            }
+            if (method_exists($breeze_admin, 'breeze_clear_varnish')) {
+                $breeze_admin->breeze_clear_varnish();
+            }
+        } catch (Throwable $e) {
+        }
+    }
     do_action('breeze_clear_all_cache');
     do_action('breeze_clear_varnish');
+
+    // Purga directa HTTP PURGE a Cloudways Varnish (independiente de is_admin)
+    $home = function_exists('home_url') ? home_url('/') : '';
+    $parsed = $home ? parse_url($home) : [];
+    $host = !empty($parsed['host']) ? $parsed['host'] : (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '');
+    if ($host) {
+        $varnish_ip = '127.0.0.1';
+        if (class_exists('Breeze_Options_Reader') && method_exists('Breeze_Options_Reader', 'get_option_value')) {
+            try {
+                $v = Breeze_Options_Reader::get_option_value('breeze-varnish-server-ip');
+                if (!empty($v) && is_string($v)) {
+                    $varnish_ip = trim($v);
+                }
+            } catch (Throwable $e) {
+            }
+        }
+        $hosts = [$host];
+        if (stripos($host, 'www.') === 0) {
+            $hosts[] = substr($host, 4);
+        } else {
+            $hosts[] = 'www.' . $host;
+        }
+        foreach (array_unique($hosts) as $h) {
+            foreach (['http://', 'https://'] as $scheme) {
+                wp_remote_request($scheme . $varnish_ip . '/.*', [
+                    'method'    => 'PURGE',
+                    'timeout'   => 3,
+                    'sslverify' => false,
+                    'headers'   => [
+                        'Host'       => $h,
+                        'User-Agent' => 'ADL-Bridge/1.0',
+                    ],
+                ]);
+            }
+        }
+    }
+
+    do_action('litespeed_purge_all');
     if (function_exists('rocket_clean_domain')) {
         rocket_clean_domain();
     }
@@ -271,6 +328,16 @@ add_action('template_redirect', function () {
     $reason    = !empty($opt['reason'])
         ? (string) $opt['reason']
         : "We are currently performing scheduled maintenance. We'll be back shortly.";
+
+    if (!defined('DONOTCACHEPAGE')) {
+        define('DONOTCACHEPAGE', true);
+    }
+    if (!defined('DONOTCACHEOBJECT')) {
+        define('DONOTCACHEOBJECT', true);
+    }
+    if (!defined('LSCACHE_NO_CACHE')) {
+        define('LSCACHE_NO_CACHE', true);
+    }
 
     status_header(503);
     header('Retry-After: 3600');
