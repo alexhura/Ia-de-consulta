@@ -12,6 +12,9 @@ if (!defined('ABSPATH')) {
 
 define('ADL_BRIDGE_VERSION', '1.0.0');
 define('ADL_BRIDGE_OPT_MAINTENANCE', 'adl_bridge_maintenance');
+if (!defined('ADL_BRIDGE_SECRET')) {
+    define('ADL_BRIDGE_SECRET', 'REPLACE_WITH_WP_BRIDGE_SECRET');
+}
 
 /**
  * Obtiene el secreto compartido desde constante o variable de entorno.
@@ -47,6 +50,8 @@ function adl_bridge_purge_caches() {
         wp_cache_flush();
     }
     do_action('litespeed_purge_all');
+    do_action('breeze_clear_all_cache');
+    do_action('breeze_clear_varnish');
     if (function_exists('rocket_clean_domain')) {
         rocket_clean_domain();
     }
