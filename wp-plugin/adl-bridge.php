@@ -1,9 +1,11 @@
 <?php
 /**
  * Plugin Name: ADL Bridge (SSO & Maintenance)
- * Description: Conecta WordPress con IA Consulta para acceso 1 clic a wp-admin (SSO firmado) y control remoto de Modo Mantenimiento HTTP 503.
+ * Plugin URI: https://alejandrohr.com
+ * Description: Conecta WordPress con IA Consulta para acceso 1 clic a wp-admin (SSO firmado) y control remoto de Modo Mantenimiento (compatible con Elementor y Elementor Pro). Desarrollado por Ing. Alejandro Huerta (alejandrohr.com).
  * Version: 1.1.0
- * Author: ADL / Ing. Alejandro Huerta
+ * Author: Ing. Alejandro Huerta
+ * Author URI: https://alejandrohr.com
  */
 
 if (!defined('ABSPATH')) {
