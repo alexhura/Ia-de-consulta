@@ -779,7 +779,7 @@ export class PmService {
     // Si la consulta pregunta explícitamente por un proyecto/cliente pero no hubo coincidencia:
     if (!bestProject) {
       if (isProjectQuery && hasTokens) {
-        return `[BÚSQUEDA DE PROYECTOS]:\nEl usuario preguntó por un proyecto o cliente, pero NO se encontró ningún proyecto registrado en el sistema que coincida con esa búsqueda.\nInstrucción: Informa brevemente que no se encontró ningún proyecto registrado para ese cliente o negocio.`;
+        return `[BÚSQUEDA DE PROYECTOS]:\nEl usuario preguntó por un proyecto o cliente, pero NO se encontró ningún proyecto registrado en el sistema que coincida con esa búsqueda.\nInstrucción: Informa brevemente que ese cliente, negocio o dominio no se encuentra en el servidor o que probablemente ya se haya eliminado.`;
       }
       return null;
     }

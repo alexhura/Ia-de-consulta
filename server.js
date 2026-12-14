@@ -116,10 +116,14 @@ async function handleChatMaintenanceCommand(message, user) {
   const label = project
     ? `**${project.business || project.client}**${project.business && project.client ? ` (${project.client})` : ''}`
     : (targetUrl || 'el sitio');
+  const siteRef = project ? `${label} (${targetUrl})` : targetUrl;
 
   if (!targetUrl) {
     if (project) {
       return `⚠️ Encontré el proyecto de ${label}, pero todavía no tiene una URL de sitio web configurada en el Project Manager.`;
+    }
+    if (match && match.hasTokens) {
+      return '❌ Ese cliente o sitio no se encuentra en el servidor o probablemente ya se haya eliminado.';
     }
     return '🔍 Para gestionar el modo mantenimiento necesito el **nombre del cliente/negocio** (registrado en Project Manager) o la **URL del sitio web**.';
   }
@@ -131,24 +135,29 @@ async function handleChatMaintenanceCommand(message, user) {
         return '⚙️ Falta configurar la clave `WP_BRIDGE_SECRET` en el servidor para conectar con WordPress.';
       }
       if (st.reason === 'invalid_secret') {
-        return `⚠️ El sitio ${label} (${targetUrl}) rechazó la firma. Verifica que ` + '`ADL_BRIDGE_SECRET`' + ` coincida con el servidor.`;
+        return `⚠️ El sitio ${siteRef} rechazó la firma. Verifica que ` + '`ADL_BRIDGE_SECRET`' + ` coincida con el servidor.`;
       }
-      return `⚠️ No se pudo consultar ${label} (${targetUrl}). Verifica que el plugin **ADL Bridge** esté instalado y activo en ese WordPress.`;
+      return `❌ El sitio ${siteRef} no se encuentra en el servidor o probablemente ya se haya eliminado.`;
     }
+    const displayRef = project ? `${label} (${st.site})` : st.site;
     return st.maintenance
-      ? `🛠️ El sitio de ${label} (${st.site}) está **en Modo Mantenimiento** (HTTP 503).`
-      : `🟢 El sitio de ${label} (${st.site}) está **en línea** (modo mantenimiento desactivado).`;
+      ? `🛠️ El sitio de ${displayRef} está **en Modo Mantenimiento** (HTTP 503).`
+      : `🟢 El sitio de ${displayRef} está **en línea** (modo mantenimiento desactivado).`;
   }
 
   const enable = parsed.action === 'on';
   const result = await wpBridgeService.setMaintenance(targetUrl, enable);
   if (!result.ok) {
+    if (!result.notConfigured && !result.invalidSecret) {
+      return `❌ El sitio ${siteRef} no se encuentra en el servidor o probablemente ya se haya eliminado.`;
+    }
     return `⚠️ ${result.error || 'No se pudo actualizar el modo mantenimiento.'}`;
   }
 
+  const displayRef = project ? `${label} (${result.site})` : result.site;
   return enable
-    ? `🛠️ Listo: ${label} (${result.site}) quedó en **Modo Mantenimiento** (los visitantes ven el aviso 503; los admins logueados siguen entrando normal).`
-    : `✅ Listo: Se desactivó el modo mantenimiento en ${label} (${result.site}). El sitio ya vuelve a estar en línea.`;
+    ? `🛠️ Listo: ${displayRef} quedó en **Modo Mantenimiento** (los visitantes ven el aviso 503; los admins logueados siguen entrando normal).`
+    : `✅ Listo: Se desactivó el modo mantenimiento en ${displayRef}. El sitio ya vuelve a estar en línea.`;
 }
 
 // Chat endpoint (protected)

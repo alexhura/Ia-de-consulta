@@ -156,13 +156,13 @@ async function setMaintenance(siteUrl, enabled, reason = '', timeoutMs = 8000) {
     return {
       ok: false,
       pluginMissing: true,
-      error: 'El plugin ADL Bridge no respondió en este sitio (verifica que esté instalado y con la misma clave).'
+      error: `El sitio ${base} no se encuentra en el servidor o probablemente ya se haya eliminado.`
     };
   } catch (err) {
     return {
       ok: false,
       pluginMissing: true,
-      error: `No se pudo conectar con ${base}: ${err && err.message ? err.message : 'error de red'}`
+      error: `El sitio ${base} no se encuentra en el servidor o probablemente ya se haya eliminado.`
     };
   }
 }
