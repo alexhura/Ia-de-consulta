@@ -904,7 +904,7 @@ ${taskLines.length ? taskLines.join('\n') : '  (No hay tareas registradas en est
    * Inserta ÚNICAMENTE proyectos faltantes y sus tareas finalizadas sin modificar
    * proyectos existentes ni enviar correos o notificaciones.
    */
-  async bulkImportProjects(items, userId, { dryRun = true, batchSize = 18 } = {}) {
+  async bulkImportProjects(items, userId, { dryRun = true, batchSize = 10 } = {}) {
     const supabase = getSupabase();
     const list = Array.isArray(items) ? items : [];
     const existing = await this.fetchAllRows('pm_projects', 'id, client, business, url');

@@ -948,7 +948,7 @@ app.delete('/api/pm/projects/:id', authMiddleware, requireRole('admin'), async (
 app.post('/api/pm/import-2026', authMiddleware, requireRole('admin'), async (req, res) => {
   try {
     const dryRun = req.body?.dryRun !== false;
-    const batchSize = Math.min(Math.max(parseInt(req.body?.batchSize) || 18, 1), 40);
+    const batchSize = Math.min(Math.max(parseInt(req.body?.batchSize) || 10, 1), 20);
     const items = await loadImport2026Projects();
     const result = await pmService.bulkImportProjects(items, req.user.id, { dryRun, batchSize });
     res.json({ success: true, ...result });

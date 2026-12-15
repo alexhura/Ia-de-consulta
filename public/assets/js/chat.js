@@ -1351,7 +1351,7 @@ if (pmImport2026RunBtn) {
                 pmImport2026Status.innerHTML = `<span style="color:var(--text-secondary);">Importando lote ${batchNum}... (${totalCreatedProjects} proyectos y ${totalCreatedTasks} tareas creadas)</span>`;
                 const res = await apiRequest('/api/pm/import-2026', {
                     method: 'POST',
-                    body: JSON.stringify({ dryRun: false, batchSize: 18 })
+                    body: JSON.stringify({ dryRun: false, batchSize: 10 })
                 });
                 totalCreatedProjects += (res.createdProjectsCount || 0);
                 totalCreatedTasks += (res.createdTasksCount || 0);
