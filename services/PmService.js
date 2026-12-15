@@ -22,6 +22,34 @@ function sanitize(val, allowed, fallback) {
   return allowed.includes(val) ? val : fallback;
 }
 
+function normalizeDomainHost(url) {
+  const s = String(url || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .split('/')[0]
+    .split('?')[0]
+    .trim();
+  return s.includes('.') ? s : '';
+}
+
+function normalizeEntityName(str) {
+  const s = String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  return s
+    .split(' ')
+    .filter(t => !['llc', 'inc', 'corp', 'co', 'services', 'service'].includes(t))
+    .join(' ')
+    .trim();
+}
+
 async function loadUsersMap() {
   const { data, error } = await getSupabase().from('users').select('id, username, full_name');
   if (error) throw error;
@@ -101,27 +129,36 @@ function computeMetrics(project, tasks) {
 }
 
 export class PmService {
+  // Paginación segura (>1000 filas en Supabase PostgREST)
+  async fetchAllRows(table, selectCols = '*', orders = []) {
+    const supabase = getSupabase();
+    const pageSize = 1000;
+    const all = [];
+    for (let from = 0; ; from += pageSize) {
+      let q = supabase.from(table).select(selectCols);
+      for (const o of orders) {
+        q = q.order(o.column, { ascending: o.ascending });
+      }
+      const { data, error } = await q.range(from, from + pageSize - 1);
+      if (error) throw error;
+      if (!data || data.length === 0) break;
+      all.push(...data);
+      if (data.length < pageSize) break;
+    }
+    return all;
+  }
+
   async listProjects() {
     const users = await loadUsersMap();
 
-    const { data: projects, error: pErr } = await getSupabase()
-      .from('pm_projects')
-      .select('*')
-      .order('updated_at', { ascending: false })
-      .order('id', { ascending: false });
-    if (pErr) throw pErr;
+    const projects = await this.fetchAllRows('pm_projects', '*', [
+      { column: 'updated_at', ascending: false },
+      { column: 'id', ascending: false }
+    ]);
 
-    const ids = (projects || []).map(p => p.id);
-    const tasks = [];
-    if (ids.length > 0) {
-      const { data, error: tErr } = await getSupabase()
-        .from('pm_tasks')
-        .select('*')
-        .in('project_id', ids)
-        .order('id', { ascending: true });
-      if (tErr) throw tErr;
-      tasks.push(...(data || []));
-    }
+    const tasks = projects.length > 0
+      ? await this.fetchAllRows('pm_tasks', '*', [{ column: 'id', ascending: true }])
+      : [];
 
     const byProject = new Map();
     for (const t of tasks) {
@@ -709,11 +746,9 @@ export class PmService {
 
     let projects = [];
     try {
-      const { data, error } = await getSupabase()
-        .from('pm_projects')
-        .select('id, client, business, url, status')
-        .order('id', { ascending: false });
-      if (!error && data) projects = data;
+      projects = await this.fetchAllRows('pm_projects', 'id, client, business, url, status', [
+        { column: 'id', ascending: false }
+      ]);
     } catch (e) {
       console.warn('[PmService] Error obteniendo proyectos para búsqueda:', e.message);
       return { project: null, isProjectQuery, hasTokens: false };
@@ -862,5 +897,182 @@ ${taskLines.length ? taskLines.join('\n') : '  (No hay tareas registradas en est
       console.warn('[PmService] Error enriqueciendo proyecto para chat:', err.message);
       return null;
     }
+  }
+
+  /**
+   * Importación histórica idempotente en lotes seguros para Cloudflare Workers.
+   * Inserta ÚNICAMENTE proyectos faltantes y sus tareas finalizadas sin modificar
+   * proyectos existentes ni enviar correos o notificaciones.
+   */
+  async bulkImportProjects(items, userId, { dryRun = true, batchSize = 18 } = {}) {
+    const supabase = getSupabase();
+    const list = Array.isArray(items) ? items : [];
+    const existing = await this.fetchAllRows('pm_projects', 'id, client, business, url');
+
+    const existingHosts = new Set();
+    const existingBusinesses = new Set();
+    const existingClientBiz = new Map();
+
+    const registerExisting = (proj) => {
+      const host = normalizeDomainHost(proj.url);
+      if (host) existingHosts.add(host);
+      const bizNorm = normalizeEntityName(proj.business);
+      if (bizNorm.length >= 4) existingBusinesses.add(bizNorm);
+      const cliNorm = normalizeEntityName(proj.client);
+      if (cliNorm) {
+        if (!existingClientBiz.has(cliNorm)) existingClientBiz.set(cliNorm, []);
+        existingClientBiz.get(cliNorm).push(bizNorm);
+      }
+    };
+
+    for (const p of existing) registerExisting(p);
+
+    const findMatchReason = (item) => {
+      const host = normalizeDomainHost(item.url);
+      if (host && existingHosts.has(host)) return 'domain';
+      const bizNorm = normalizeEntityName(item.business);
+      if (bizNorm.length >= 4 && existingBusinesses.has(bizNorm)) return 'business';
+      const cliNorm = normalizeEntityName(item.client);
+      if (cliNorm && existingClientBiz.has(cliNorm)) {
+        const bizList = existingClientBiz.get(cliNorm);
+        if (!bizNorm || bizList.some(b => !b || b === bizNorm)) return 'client';
+      }
+      return null;
+    };
+
+    const skipped = [];
+    const missing = [];
+    for (const item of list) {
+      const reason = findMatchReason(item);
+      if (reason) {
+        skipped.push({ client: item.client, business: item.business, url: item.url, reason });
+      } else {
+        missing.push(item);
+      }
+    }
+
+    if (dryRun) {
+      const missingTasksCount = missing.reduce((acc, m) => acc + (Array.isArray(m.tasks) ? m.tasks.length : 0), 0);
+      return {
+        dryRun: true,
+        totalInDataset: list.length,
+        existingSkippedCount: skipped.length,
+        missingTotalCount: missing.length,
+        missingTasksCount,
+        processedCount: 0,
+        createdProjectsCount: 0,
+        createdTasksCount: 0,
+        remainingCount: missing.length,
+        createdSample: missing.map(m => ({
+          client: m.client,
+          business: m.business,
+          url: m.url,
+          date: m.date,
+          tasks: (m.tasks || []).map(t => ({ title: t.title, completed_date: t.completed_date }))
+        })),
+        skippedSample: skipped.slice(0, 40)
+      };
+    }
+
+    let globalSettings = {};
+    try {
+      globalSettings = await this.getSettings();
+    } catch (e) {
+      globalSettings = {};
+    }
+
+    const batch = missing.slice(0, batchSize);
+    let createdProjectsCount = 0;
+    let createdTasksCount = 0;
+    const createdSummary = [];
+
+    for (const item of batch) {
+      const projDate = (item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) ? item.date : '2026-06-01';
+      const projTs = `${projDate}T18:00:00.000Z`;
+      const baseFields = {
+        client: String(item.client || '').trim() || 'Sin nombre',
+        business: String(item.business || '').trim(),
+        description: String(item.description || 'Importado del registro histórico 2026').trim(),
+        email: '',
+        phone: '',
+        services: String(item.services || '').trim(),
+        areas: String(item.areas || '').trim(),
+        url: String(item.url || '').trim(),
+        wp_user: '',
+        wp_pass: '',
+        status: 'completado',
+        created_by: userId,
+        created_at: projTs,
+        updated_at: projTs
+      };
+      const fullFields = {
+        ...baseFields,
+        email2: '',
+        notif_email: globalSettings.notif_email || '',
+        notif_email_fb: globalSettings.notif_email_fb || '',
+        share_token: generateToken(),
+        share_token_fb: generateToken()
+      };
+
+      let projRes = await supabase.from('pm_projects').insert(fullFields).select('*').single();
+      if (projRes.error) {
+        projRes = await supabase.from('pm_projects').insert(baseFields).select('*').single();
+      }
+      if (projRes.error) throw projRes.error;
+
+      const insertedProj = projRes.data;
+      registerExisting(insertedProj);
+      createdProjectsCount += 1;
+
+      const taskList = Array.isArray(item.tasks) ? item.tasks : [];
+      if (taskList.length > 0) {
+        const taskRowsFull = taskList.map(t => {
+          const td = (t.completed_date && /^\d{4}-\d{2}-\d{2}$/.test(t.completed_date)) ? t.completed_date : projDate;
+          return {
+            project_id: insertedProj.id,
+            title: String(t.title || '').trim() || 'Tarea',
+            description: String(t.description || '').trim(),
+            status: FINALIZADO,
+            priority: 'media',
+            assigned_to: userId,
+            owner_id: userId,
+            due_date: td,
+            completed_at: `${td}T18:00:00.000Z`,
+            created_at: `${td}T12:00:00.000Z`,
+            updated_at: `${td}T18:00:00.000Z`,
+            notify_client: false
+          };
+        });
+
+        let tRes = await supabase.from('pm_tasks').insert(taskRowsFull).select('id');
+        if (tRes.error) {
+          const taskRowsBase = taskRowsFull.map(({ notify_client, ...rest }) => rest);
+          tRes = await supabase.from('pm_tasks').insert(taskRowsBase).select('id');
+        }
+        if (tRes.error) throw tRes.error;
+        createdTasksCount += (tRes.data || taskRowsFull).length;
+      }
+
+      createdSummary.push({
+        id: insertedProj.id,
+        client: insertedProj.client,
+        business: insertedProj.business,
+        url: insertedProj.url,
+        tasksCount: taskList.length
+      });
+    }
+
+    return {
+      dryRun: false,
+      totalInDataset: list.length,
+      existingSkippedCount: skipped.length,
+      missingTotalCount: missing.length,
+      processedCount: batch.length,
+      createdProjectsCount,
+      createdTasksCount,
+      remainingCount: Math.max(0, missing.length - batch.length),
+      createdSample: createdSummary,
+      skippedSample: skipped.slice(0, 20)
+    };
   }
 }

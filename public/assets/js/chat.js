@@ -1293,6 +1293,90 @@ if (pmGlobalNotifEmailFbSave) {
     });
 }
 
+// Sincronización histórica 2026 (solo admin): previsualizar e importar por lotes idempotentes
+const pmImport2026PreviewBtn = document.getElementById('pmImport2026PreviewBtn');
+const pmImport2026RunBtn = document.getElementById('pmImport2026RunBtn');
+const pmImport2026Status = document.getElementById('pmImport2026Status');
+
+if (pmImport2026PreviewBtn) {
+    pmImport2026PreviewBtn.addEventListener('click', async () => {
+        if (!pmImport2026Status) return;
+        pmImport2026PreviewBtn.disabled = true;
+        pmImport2026Status.innerHTML = '<span style="color:var(--text-secondary);">Analizando proyectos 2026 contra la base de datos...</span>';
+        try {
+            const data = await apiRequest('/api/pm/import-2026', {
+                method: 'POST',
+                body: JSON.stringify({ dryRun: true })
+            });
+            const listHtml = (data.createdSample || []).slice(0, 120).map(item => {
+                const tasksStr = (item.tasks || []).map(t => `${escapeHtml(t.title)} (${escapeHtml(t.completed_date || '')})`).join(', ');
+                return `<div style="padding:6px 8px;border-bottom:1px solid var(--border);font-size:12px;">
+                    <strong>${escapeHtml(item.client)}</strong>${item.business ? ' — ' + escapeHtml(item.business) : ''}
+                    ${item.url ? `<span style="color:var(--accent);margin-left:6px;">${escapeHtml(item.url)}</span>` : ''}
+                    <div style="color:var(--text-secondary);margin-top:2px;">Tareas: ${tasksStr || 'Ninguna'}</div>
+                </div>`;
+            }).join('');
+            const moreNote = (data.missingTotalCount || 0) > 120
+                ? `<div style="padding:6px 8px;font-size:12px;color:var(--text-secondary);">... y ${data.missingTotalCount - 120} proyectos más.</div>`
+                : '';
+            pmImport2026Status.innerHTML = `
+                <div style="padding:10px 12px;background:var(--surface-alt,rgba(255,255,255,0.04));border:1px solid var(--border);border-radius:8px;">
+                    <div><strong>Resumen de previsualización:</strong></div>
+                    <div style="margin-top:4px;">Total en catálogo 2026: <strong>${data.totalInDataset}</strong> | Ya existentes (omitidos): <strong>${data.existingSkippedCount}</strong> | Faltantes por crear: <strong>${data.missingTotalCount}</strong> (${data.missingTasksCount || 0} tareas)</div>
+                    ${data.missingTotalCount > 0 ? `<div style="margin-top:8px;max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">${listHtml}${moreNote}</div>` : '<div style="margin-top:6px;color:var(--success,#10b981);">Todos los proyectos 2026 ya están registrados en el Project Manager.</div>'}
+                </div>`;
+        } catch (err) {
+            pmImport2026Status.innerHTML = `<span style="color:#ef4444;">Error: ${escapeHtml(err.message)}</span>`;
+        } finally {
+            pmImport2026PreviewBtn.disabled = false;
+        }
+    });
+}
+
+if (pmImport2026RunBtn) {
+    pmImport2026RunBtn.addEventListener('click', async () => {
+        if (!pmImport2026Status) return;
+        if (!confirm('Se insertarán en el Project Manager únicamente los proyectos 2026 faltantes con sus tareas marcadas como finalizadas (sin modificar proyectos existentes ni enviar correos). ¿Deseas continuar?')) {
+            return;
+        }
+        pmImport2026RunBtn.disabled = true;
+        if (pmImport2026PreviewBtn) pmImport2026PreviewBtn.disabled = true;
+        let totalCreatedProjects = 0;
+        let totalCreatedTasks = 0;
+        let lastSkipped = 0;
+        let batchNum = 0;
+        try {
+            while (true) {
+                batchNum += 1;
+                pmImport2026Status.innerHTML = `<span style="color:var(--text-secondary);">Importando lote ${batchNum}... (${totalCreatedProjects} proyectos y ${totalCreatedTasks} tareas creadas)</span>`;
+                const res = await apiRequest('/api/pm/import-2026', {
+                    method: 'POST',
+                    body: JSON.stringify({ dryRun: false, batchSize: 18 })
+                });
+                totalCreatedProjects += (res.createdProjectsCount || 0);
+                totalCreatedTasks += (res.createdTasksCount || 0);
+                lastSkipped = res.existingSkippedCount || lastSkipped;
+                if (!res.remainingCount || res.remainingCount <= 0 || res.processedCount === 0) {
+                    break;
+                }
+            }
+            pmImport2026Status.innerHTML = `
+                <div style="padding:10px 12px;background:var(--surface-alt,rgba(16,185,129,0.08));border:1px solid var(--border);border-radius:8px;">
+                    <div><strong>Sincronización completada</strong></div>
+                    <div style="margin-top:4px;">Proyectos nuevos creados: <strong>${totalCreatedProjects}</strong> | Tareas finalizadas creadas: <strong>${totalCreatedTasks}</strong> | Ya existentes omitidos: <strong>${lastSkipped}</strong></div>
+                </div>`;
+            if (typeof loadPMProjects === 'function' && currentUser && currentUser.role === 'admin') {
+                loadPMProjects().catch(() => {});
+            }
+        } catch (err) {
+            pmImport2026Status.innerHTML = `<span style="color:#ef4444;">Error durante la importación (creados hasta ahora: ${totalCreatedProjects} proyectos / ${totalCreatedTasks} tareas): ${escapeHtml(err.message)}</span>`;
+        } finally {
+            pmImport2026RunBtn.disabled = false;
+            if (pmImport2026PreviewBtn) pmImport2026PreviewBtn.disabled = false;
+        }
+    });
+}
+
 // ---------- Detalle de proyecto ----------
 let openProjectId = null;
 

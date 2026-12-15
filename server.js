@@ -16,6 +16,18 @@ import { emailService } from './services/EmailService.js';
 import { notificationService } from './services/NotificationService.js';
 import { wpBridgeService } from './services/WpBridgeService.js';
 
+let import2026Cache = null;
+async function loadImport2026Projects() {
+  if (import2026Cache) return import2026Cache;
+  try {
+    const mod = await import('./data/import-2026-projects.js');
+    import2026Cache = Array.isArray(mod.IMPORT_2026_PROJECTS) ? mod.IMPORT_2026_PROJECTS : [];
+  } catch {
+    import2026Cache = [];
+  }
+  return import2026Cache;
+}
+
 const app = express();
 export { app };
 const groqService = new GroqService();
@@ -928,6 +940,20 @@ app.delete('/api/pm/projects/:id', authMiddleware, requireRole('admin'), async (
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting PM project:', error);
+    res.status(400).json({ success: false, error: error.message });
+  }
+});
+
+// Sincronización histórica 2026 (solo admin): inserta proyectos faltantes sin modificar existentes ni enviar correos.
+app.post('/api/pm/import-2026', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    const dryRun = req.body?.dryRun !== false;
+    const batchSize = Math.min(Math.max(parseInt(req.body?.batchSize) || 18, 1), 40);
+    const items = await loadImport2026Projects();
+    const result = await pmService.bulkImportProjects(items, req.user.id, { dryRun, batchSize });
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('Error importing 2026 PM projects:', error);
     res.status(400).json({ success: false, error: error.message });
   }
 });
